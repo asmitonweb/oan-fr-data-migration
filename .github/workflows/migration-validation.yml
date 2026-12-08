@@ -1,0 +1,31 @@
+name: Rehearse PSUT and disease migration
+on: push
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Centre-for-Open-Societal-Systems/farmer-registry
+          ref: 78d7760a5fa40428034808731d76c532e4bae9bd
+          path: farmer-registry-source
+      - name: Build the Farmer and migration images
+        run: |
+          docker build -t farmer-registry:migration-test -f farmer-registry-source/docker/staff-api/Dockerfile farmer-registry-source
+          docker build --build-arg REGISTRY_IMAGE=farmer-registry:migration-test -t migration:validation .
+      - name: Rehearse against a disposable PostgreSQL database
+        run: |
+          set -eu
+          docker network create migration-validation
+          docker run -d --name migration-postgres --network migration-validation -e POSTGRES_PASSWORD=test postgres:15-alpine
+          for i in $(seq 1 60); do
+            if docker exec migration-postgres pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          docker run --rm --network migration-validation --entrypoint sh \
+            -e TEST_PG="host=migration-postgres user=postgres password=test" \
+            migration:validation -c 'pip install --quiet pytest==8.4.2 && python -m pytest -q tests/test_transform.py tests/test_codes.py tests/db/test_farm_data.py'
