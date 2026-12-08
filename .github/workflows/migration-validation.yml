@@ -27,5 +27,6 @@ jobs:
             sleep 1
           done
           docker run --rm --network migration-validation --entrypoint sh \
+            -v "$PWD:/migration:ro" -e PYTHONDONTWRITEBYTECODE=1 \
             -e TEST_PG="host=migration-postgres user=postgres password=test" \
-            migration:validation -c 'pip install --quiet pytest==8.4.2 && python -m pytest -q tests/test_transform.py tests/test_codes.py tests/db/test_farm_data.py'
+            migration:validation -c 'pip install --quiet pytest==8.4.2 && python -m pytest -q -p no:cacheprovider tests/test_transform.py tests/test_codes.py tests/db/test_farm_data.py'
